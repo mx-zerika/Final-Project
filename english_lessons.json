@@ -2,7 +2,56 @@
     "subject": "english",
     "subject_name": "English",
     "lesson_types": {
-        "lecture": [],
-        "practical": []
+        "lecture":  {
+                "id": "EN-L001",
+                "title": "ENGLISH GRAMMAR I",
+                "description": "Study the present simple tense and its grammatical structure.",
+                "question": "Which sentence uses the correct present simple form?",
+                "answers": [
+                    "She go to school.",
+                    "She goes to school.",
+                    "She going to school."
+                ],
+                "correct": "She goes to school."
+            },
+            {
+                "id": "EN-L002",
+                "title": "ENGLISH VOCABULARY I",
+                "description": "Develop vocabulary knowledge through word meanings and usage.",
+                "question": "What is the closest meaning of the word 'abundant'?",
+                "answers": [
+                    "Scarce",
+                    "Plentiful",
+                    "Fragile"
+                ],
+                "correct": "Plentiful"
+            }
+        ],
+        "practical": [
+            {
+                "id": "EN-P001",
+                "title": "ENGLISH GRAMMAR PRACTICE",
+                "description": "Apply conditional sentence structures in practical exercises.",
+                "question": "Complete the sentence: 'If I ___ enough time, I would learn another language.'",
+                "answers": [
+                    "have",
+                    "had",
+                    "having"
+                ],
+                "correct": "had"
+            },
+            {
+                "id": "EN-P002",
+                "title": "ENGLISH READING PRACTICE",
+                "description": "Practice understanding meaning and context in written English.",
+                "question": "Read: 'Despite the heavy rain, the students continued their journey.' What does 'despite' express?",
+                "answers": [
+                    "A contrast",
+                    "A cause",
+                    "A conclusion"
+                ],
+                "correct": "A contrast"
+            }
+        ]
     }
 }
