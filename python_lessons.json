@@ -2,7 +2,45 @@
     "subject": "python",
     "subject_name": "Python",
     "lesson_types": {
-        "lecture": [],
+        "lecture": [
+            {
+                "id": "PY-L001",
+                "title": "PROGRAMMING FUNDAMENTALS",
+                "description": "Introduction to programming languages and the Python programming environment.",
+                "question": "Which language is used to build this prototype?",
+                "answers": [
+                    "Python",
+                    "HTML",
+                    "SQL"
+                ],
+                "correct": "Python"
+            },
+            {
+                "id": "PY-L002",
+                "title": "PYTHON FUNDAMENTALS II",
+                "description": "Learn about functions and the fundamental structure of Python programs.",
+                "question": "Which keyword is used to define a function in Python?",
+                "answers": [
+                    "def",
+                    "class",
+                    "import"
+                ],
+                "correct": "def"
+            },
+            {
+                "id": "PY-L003",
+                "title": "PYTHON DATA TYPES",
+                "description": "Explore fundamental Python data types and their uses.",
+                "question": "Which data type is used to store True or False values in Python?",
+                "answers": [
+                    "String",
+                    "Boolean",
+                    "Integer"
+                ],
+                "correct": "Boolean"
+            }
+        ],
         "practical": []
     }
+        ],
 }
