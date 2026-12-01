@@ -9,21 +9,7 @@ SUBJECT_PROGRESS_FILE = DATA_DIR / "subject_progress.json"
 EXP_PER_LEVEL = 100
 EXP_PER_LESSON = 20
 
-DEFAULT_PROGRESS = {
-    "version": 1,
-    "subjects": {
-        "english": {
-            "exp": 0,
-            "level": 1,
-            "completed_lessons": {}
-        },
-        "python": {
-            "level": 0,
-            "level": 1,
-            "completed_lessons": {}
-        }
-    }
-}
+SUBJECTS = ("english", "python")
 
 #Default Data
 
@@ -34,9 +20,9 @@ def create_default_progress():
             subject: {
                 "exp": 0,
                 "level": 1,
-                "completed_lessons": {}
+                "completed_lessons": []
             }
-            for subject in ("english", "python")
+            for subject in SUBJECTS
         }
     }
 
@@ -60,38 +46,47 @@ def load_subject_progress():
     except (json.JSONDecodeError, OSError):
         return create_default_progress()
 
-    defaults = create_default_progress()
+    progress = create_default_progress()
 
     if not isinstance(saved_data, dict):
-        return defaults
+        return progress
 
     saved_subjects = saved_data.get("subjects", {})
 
     if not isinstance(saved_subjects, dict):
-        return defaults
+        return progress
 
-    for subject in ("english", "python"):
-        subject_data = saved_subjects.get(subject, dict)
+    for subject in SUBJECTS:
+        subject_data = saved_subjects.get(subject, {})
         if not isinstance(subject_data, dict):
-            subject_data = {}
+            continue
 
-        defaults["subjects"][subject]["exp"] = max(
-            0,
-            int(subject_data.get("exp", 0))
+        try:
+            exp = max(0, int(subject_data.get("exp", 0)))
+        except (TypeError, ValueError):
+            exp = 0
+
+        try:
+            level = max(1, int(subject_data.get("level", 1)))
+        except (TypeError, ValueError):
+            level = 1
+
+        completed_lessons = subject_data.get(
+            "completed_lessons",
         )
-        defaults["subjects"][subject]["level"] = max(
-            1,
-            int(subject_data.get("exp", 1))
-        )
+        if isinstance(completed_lessons, dict):
+            completed_lessons = list(completed_lessons.keys())
 
-        completed = subject_data.get(
-            "completed_lessons", []
-        )
+        if not isinstance(completed_lessons, list):
+            completed_lessons = []
 
-        if isinstance(completed, list):
-            defaults["subjects"][subject]["completed_lessons"] = completed
+        progress["subjects"][subject] = {
+            "exp": exp,
+            "level": level,
+            "completed_lessons": completed_lessons
+        }
 
-    return defaults
+    return progress
 
 def save_subject_progress(progress):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -111,7 +106,7 @@ def get_subject_data(progress, subject):
 
     subject = subject.lower()
 
-    if subject not in ("english", "python"):
+    if subject not in SUBJECTS:
         raise ValueError(
             f"Unknown subject: {subject}"
         )
@@ -120,10 +115,7 @@ def get_subject_data(progress, subject):
 
 def award_subject_exp(progress, subject, amount=20):
 
-    subject_data = get_subject_data(
-        progress,
-        subject
-    )
+    subject_data = get_subject_data(progress, subject)
 
     old_level = subject_data["level"]
     subject_data["exp"] += amount
@@ -132,7 +124,8 @@ def award_subject_exp(progress, subject, amount=20):
 
         subject_data["exp"] -= EXP_PER_LEVEL
         subject_data["level"] += 1
-        save_subject_progress(progress)
+
+    save_subject_progress(progress)
 
     return old_level, subject_data["level"]
 
@@ -140,7 +133,7 @@ def complete_subject_lesson(progress, subject, lesson_id):
 
     subject_data = get_subject_data(progress, subject)
 
-    completed = subject_data["completed_lesosns"]
+    completed = subject_data["completed_lessons"]
 
     if lesson_id in completed:
         return False, subject_data["level"], subject_data["level"]
@@ -185,3 +178,4 @@ def get_subject_statistics(progress, subject):
             subject_data["completed_lessons"]
         )
     }
+
