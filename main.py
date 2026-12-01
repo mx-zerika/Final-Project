@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from kivy.uix.scrollview import ScrollView
 from kivy.app import App
 from kivy.core.window import Window
@@ -17,7 +19,8 @@ from systems.subject_system import (
     load_subject_progress,
     save_subject_progress,
     complete_subject_lesson,
-    get_subject_statistics
+    get_subject_statistics,
+    is_lesson_completed
 )
 from systems.rank_system import (
     get_academic_rank,
@@ -34,8 +37,11 @@ class ProtocolButton(Button):
         self.background_color = PANEL
         self.color = PARCHMENT
         self.font_size = "15sp"
+        self.bold = True
         self.size_hint_y  = None
         self.height = dp(48)
+        self.halign = "center"
+        self.valign = "middle"
 
 class AchievementCard(BoxLayout):
     def __init__(self, **kwargs):
@@ -69,7 +75,7 @@ class ProfileScreen(Screen):
 
         # PROFILE HEADER
         main_layout.add_widget(Label(
-            text="[ STUDENT RECORD ]",
+            text="[ STUDENT DOSSIER ]",
             color=GOLD,
             font_size="22sp",
             bold=True,
@@ -165,11 +171,54 @@ class ProfileScreen(Screen):
             height=dp(45)
         )
         content.add_widget(self.profile_mission)
+
+        content.add_widget(Label(
+            text="-- SUBJECT RECORDS --",
+            color=GOLD,
+            font_size="13sp",
+            bold=True,
+            size_hint_y=None,
+            height=dp(40)
+        ))
+
+        self.english_stats = Label(
+            text="ENGLISH | LEVEL 01 | EXP 0 / 100",
+            color=PARCHMENT,
+            font_size="13sp",
+            size_hint_y=None,
+            height=dp(35)
+        )
+        content.add_widget(self.english_stats)
+
+        self.english_exp_bar = ProgressBar(
+            max=100,
+            value=0,
+            size_hint_y=None,
+            height=dp(10)
+        )
+        content.add_widget(self.english_exp_bar)
+
+        self.python_stats = Label(
+            text="PYTHON | LEVEL 01 | EXP 0 / 100",
+            color=PARCHMENT,
+            font_size="13sp",
+            size_hint_y=None,
+            height=dp(35)
+        )
+        content.add_widget(self.python_stats)
+
+        self.python_exp_bar = ProgressBar(
+            max=100,
+            value=0,
+            size_hint_y=None,
+            height=dp(10)
+        )
+        content.add_widget(self.python_exp_bar)
         
         content.add_widget(Label(
             text="-- ACADEMIC ACHIEVEMENT --",
             color=GOLD,
-            font_size="17sp",
+            font_size="13sp",
             bold=True,
             size_hint_y=None,
             height=dp(50)
@@ -202,7 +251,8 @@ class ProfileScreen(Screen):
         content.add_widget(Label(
             text="-- LESSON RECORD --",
             color=GOLD,
-            font_size="18sp",
+            font_size="13sp",
+            bold=True,
             size_hint_y=None,
             height=dp(35)
         ))
@@ -268,7 +318,7 @@ class ProfileScreen(Screen):
                 padding=dp(12),
                 spacing=dp(5),
                 size_hint_y=None,
-                height=dp(85)
+                height=dp(95)
              )
 
              achievement_card.add_widget(Label(
@@ -281,7 +331,7 @@ class ProfileScreen(Screen):
 
              achievement_card.add_widget(Label(
                  text=description,
-                 color=PARCHMENT,
+                 color=MUTED,
                  font_size="12sp",
                  halign="left",
                  valign="middle"
@@ -290,7 +340,7 @@ class ProfileScreen(Screen):
              achievement_card.add_widget(Label(
                  text=f" {rarity}",
                  color=MUTED,
-                 font_size="10sp",
+                 font_size="11sp",
                  halign="left"
              ))
 
@@ -333,7 +383,8 @@ class ProfileScreen(Screen):
             mission_label = Label(
                 text=f"LESSON {index + 1:02d}\n{mission['title']}",
                 color=PARCHMENT,
-                font_size="10sp",
+                font_size="11sp",
+                bold=True,
                 halign="left",
                 valign="middle",
                 size_hint_x=0.48
@@ -368,7 +419,8 @@ class ProfileScreen(Screen):
                 font_size="9sp",
                 bold=True,
                 size_hint_x=0.24,
-                halign="center"
+                halign="center",
+                valign="middle"
             )
 
             action_button = ProtocolButton(
@@ -399,6 +451,333 @@ class ProfileScreen(Screen):
 
     def go_to_dashboard(self, instance):
      self.manager.current = "dashboard"
+
+class SubjectSelectionScreen(Screen):
+    def __init__(self, app, **kwargs):
+        super().__init__(**kwargs)
+        self.app = app
+
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(18),
+            spacing=dp(14)
+        )
+
+        layout.add_widget(Label(
+            text="[  SUBJECT DIRECTORY ]",
+            color=GOLD,
+            font_size="21sp",
+            bold=True,
+            size_hint_y=None,
+            height=dp(55)
+        ))
+
+        layout.add_widget(Label(
+            text="Select An Academic Subject",
+            color=MUTED,
+            font_size="12sp",
+            size_hint_y=None,
+            height=dp(30)
+        ))
+
+        self.english_button = ProtocolButton(
+            text="English"
+        )
+        self.english_button.bind(on_press=lambda instance: 
+                                 self.app.open_subject("english")
+        )
+
+        self.python_button = ProtocolButton(
+            text="Python"
+        )
+        self.python_button.bind( on_press=lambda instance:
+                                 self.app.open_subject("python"))
+
+        layout.add_widget(self.english_button)
+        layout.add_widget(self.python_button)
+
+        layout.add_widget(Widget())
+
+        back_button = ProtocolButton(text="Back To Center")
+        back_button.bind(on_press=lambda instance:
+                         setattr(self.manager, "current", "dashboard"))
+
+        layout.add_widget(back_button)
+        self.add_widget(layout)
+
+class SubjectPageScreen(Screen):
+    def __init__(self, app, **kwargs):
+       super().__init__(**kwargs)
+       self.app = app
+       self.subject = None 
+
+       layout = BoxLayout(
+           orientation="vertical",
+           padding=dp(18),
+           spacing=dp(12)
+        )
+
+       self.subject_title = Label(
+           text="Subject",
+           color=GOLD,
+           font_size="22sp",
+           bold=True,
+           size_hint_y=None,
+           height=dp(55)
+       )
+
+       self.subject_stats = Label(
+        text="Level 01 | EXP 0 / 100",
+        color=PARCHMENT,
+        font_size="14sp",
+        size_hint_y=None,
+        height=dp(35)
+       )
+
+       self.subject_description = Label(
+        text="",
+        color=MUTED,
+        font_size="13sp",
+        size_hint_y=None,
+        height=dp(65)
+       )
+
+       layout.add_widget(self.subject_title)
+       layout.add_widget(self.subject_stats)
+       layout.add_widget(self.subject_description)
+
+       layout.add_widget(Label(
+           text="-- Course Categories --",
+           color=GOLD,
+           font_size="13sp",
+           size_hint_y=None,
+           height=dp(45)
+       ))
+
+       lecture_button = ProtocolButton(text="Lecture")
+       lecture_button.bind(on_press=lambda instance:
+                           self.app.open_subject_lessons("lecture"))
+
+       practical_button = ProtocolButton(text="Practical")
+       practical_button.bind(on_press=lambda instance:
+       self.app.open_subject_lessons("practical"))
+
+       layout.add_widget(lecture_button)
+       layout.add_widget(practical_button)
+       layout.add_widget(Widget())
+
+       back_button = ProtocolButton(text="Back To Center")
+       back_button.bind(on_press=lambda instance:
+                        setattr(self.manager, "current", "subjects"))
+
+       layout.add_widget(back_button)
+       self.add_widget(layout)
+
+    def set_subject(self, subject):
+        self.subject = subject
+
+        stats = get_subject_statistics(self.app.subject_progress, subject)
+        subject_name = subject.capitalize()
+        self.subject_title.text = subject_name
+
+        self.subject_stats.text = (
+            f"LEVEL {stats['level']:02d} | "
+            f"EXP {stats['exp']} / {stats['exp_required']} | "
+            f"Completed: {stats['completed_count']}"
+        )
+
+        if subject == "english":
+            self.subject_description.text = ("Develop your grammar, vocabulary, "
+                                             "and reading comprehension!")
+        elif subject == "python":
+            self.subject_description.text = ("Develop your programming knowledge "
+            "and Python problem-solving skills!")
+
+class SubjectLessonListScreen(Screen):
+    def __init__(self, app, **kwargs):
+        super().__init__(**kwargs)
+        self.app = app
+        self.subject = None
+        self.lesson_type = None
+
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(15),
+            spacing=dp(10)
+        )
+
+        self.title_label = Label(
+            text="Lesson Directory",
+            color=GOLD,
+            font_size="19sp",
+            bold=True,
+            size_hint_y=None,
+            height=dp(50)
+        )
+        layout.add_widget(self.title_label)
+
+        scroll = ScrollView(
+            do_scroll_x=False,
+            bar_width=dp(4)
+        )
+
+        self.lesson_list = BoxLayout(
+            orientation="vertical",
+            size_hint_y=None,
+            spacing=dp(10),
+            padding=dp(5)
+        )
+        self.lesson_list.bind(minimum_height=self.lesson_list.setter("height"))
+
+        scroll.add_widget(self.lesson_list)
+        layout.add_widget(scroll)
+
+        back_button = ProtocolButton(text="Back To Center")
+        back_button.bind(on_press=lambda instance:
+        self.app.open_subject(self.subject))
+
+        layout.add_widget(back_button)
+        self.add_widget(layout)
+
+    def set_listing(self, subject, lesson_type):
+        self.subject = subject
+        self.lesson_type = lesson_type
+
+        self.title_label.text = (f"{subject.upper()} | {lesson_type.upper()}")
+        self.lesson_list.clear_widgets()
+
+        lessons = self.app.load_subject_lessons(subject, lesson_type)
+
+        if not lessons:
+            self.lesson_list.add_widget(Label(
+                text="No Lessons Available",
+                color=MUTED,
+                size_hint_y=None,
+                height=dp(60)
+            ))
+            return
+
+        for lesson in lessons:
+            completed = is_lesson_completed(
+                self.app.subject_progress, subject, lesson["id"])
+
+            status = "Review" if completed else "Start"
+            button = ProtocolButton(
+                text=f"{lesson['title']} | {status}",
+                size_hint_y=None,
+                height=dp(55)
+            )
+            button.bind(on_press=lambda instance, data=lesson:
+                        self.app.open_subject_lesson(data))
+
+            self.lesson_list.add_widget(button)
+
+class SubjectLessonScreen(Screen):
+    def __init__(self, app, **kwargs):
+        super().__init__(**kwargs)
+        self.app = app
+        self.lesson = None
+
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(18),
+            spacing=dp(12)
+        )
+
+        self.title_label = Label(
+            text="LESSON",
+            color=GOLD,
+            font_size="18sp",
+            bold=True,
+            size_hint_y=None,
+            height=dp(55)
+        )
+
+        self.description_label = Label(
+            text="",
+            color=MUTED,
+            font_size="13sp",
+            size_hint_y=None,
+            height=dp(75)
+        )
+
+        self.question_label = Label(
+            text="",
+            color=PARCHMENT,
+            font_size="16sp",
+            bold=True,
+            size_hint_y=None,
+            height=dp(125)
+        )
+
+        layout.add_widget(self.title_label)
+        layout.add_widget(self.description_label)
+        layout.add_widget(self.question_label)
+
+        self.answer_list = BoxLayout(
+            orientation="vertical",
+            spacing=dp(10),
+            size_hint_y=None
+        )
+
+        self.answer_list.bind(
+            minimum_height=self.answer_list.setter("height")
+        )
+
+        layout.add_widget(self.answer_list)
+
+        self.status_label = Label(
+            text="AWAITING ANSWER",
+            color=MUTED,
+            font_size="12sp",
+            size_hint_y=None,
+            height=dp(45)
+        )
+
+        layout.add_widget(self.status_label)
+        layout.add_widget(Widget())
+
+        back_button = ProtocolButton(
+            text="BACK TO LESSONS"
+        )
+
+        back_button.bind(
+            on_press=lambda instance:
+            self.app.back_to_subject_lessons()
+        )
+
+        layout.add_widget(back_button)
+        self.add_widget(layout)
+
+    def set_lesson(self, lesson):
+
+        self.lesson = lesson
+
+        self.title_label.text = lesson["title"]
+
+        self.description_label.text = lesson.get(
+            "description",
+            "No description available."
+        )
+
+        self.question_label.text = lesson["question"]
+
+        self.status_label.text = "AWAITING ANSWER"
+
+        self.answer_list.clear_widgets()
+
+        for answer in lesson["answers"]:
+
+            button = ProtocolButton(
+                text=answer
+            )
+
+            button.bind(
+                on_press=lambda instance, value=answer:
+                self.app.check_subject_lesson_answer(value)
+            )
+
+            self.answer_list.add_widget(button)
 
 class RankArchiveScreen(Screen):
 
@@ -511,12 +890,12 @@ class RankArchiveScreen(Screen):
                 padding=dp(15),
                 spacing=dp(8),
                 size_hint_y=None,
-                height=dp(100)
+                height=dp(115)
             )
 
             rank_card.add_widget(Label(
                 text=rank_name,
-                color=color,
+                color=GOLD,
                 font_size="16sp",
                 bold=True
             ))
@@ -529,13 +908,12 @@ class RankArchiveScreen(Screen):
 
             rank_card.add_widget(Label(
                 text=status_text,
-                color=color,
-                font_size="11sp",
+                color=MUTED,
+                font_size="12sp",
                 bold=True
             ))
 
             self.rank_list.add_widget(rank_card)
-        
 
     def go_to_dashboard(self, instance):
         self.manager.current = "dashboard"
@@ -562,21 +940,30 @@ class StudentProtocol(App):
 
         self.mission = [
             {
+                "id": "PY-L001",
                 "title": "PROGRAMMING FUNDAMENTALS",
+                "subject": "python",
+                "lesson_type": "lecture",
                 "question": "Which language is used to build this prototype?",
                 "answers": ["Python", "HTML", "SQL"],
                 "correct": "Python"
             },
 
             {
+                "id": "GEN-L001",
                 "title": "WEB DEVELOPMENT",
+                "subject": None,
+                "lesson_type": "lecture",
                 "question": "Which language is used to style web pages?",
                 "answers": ["CSS", "HTML", "SQL"],
                 "correct": "CSS"
             },
 
-            {
+            { 
+                "id": "GEN-002",
                 "title": "DATABASE FUNDAMENTALS",
+                "subject": None,
+                "lesson_type": "lecture",
                 "question": "Which language is commonly used to query databases?",
                 "answers": ["CSS", "Kotlin", "SQL"],
                 "correct": "SQL"
@@ -584,7 +971,10 @@ class StudentProtocol(App):
 
 
             {
+                "id": "PY-L002",
                 "title": "PYTHON FUNDAMENTALS II",
+                "subject": "python",
+                "lesson_type": "lecture",
                 "question": "Which keyword is used to define a function in Python?",
                 "answers": [
                     "def",
@@ -596,7 +986,10 @@ class StudentProtocol(App):
 
 
             {
+                "id": "PY-L003",
                 "title": "PYTHON DATA TYPES",
+                "subject": "python",
+                "lesson_type": "lecture",
                 "question": "Which data type is used to store True or False values in Python?",
                 "answers": [
                     "String",
@@ -604,8 +997,63 @@ class StudentProtocol(App):
                     "Integer"
                 ],
                 "correct": "Boolean"
+            },
+            {
+                "id": "EN-L001",
+                "title": "ENGLISH GRAMMAR I",
+                "subject": "english",
+                "lesson_type": "lecture",
+                "question": "Which sentence uses the correct present simple form?",
+                "answers": [
+                    "She go to school.",
+                    "She goes to school.",
+                    "She going to school."
+                ],
+                "correct": "She goes to school."
+            },
+            {
+                "id": "EN-L002",
+                "title": "ENGLISH VOCABULARY I",
+                "subject": "english",
+                "lesson_type": "lecture",
+                "question": "What is the closest meaning of the word 'abundant'?",
+                "answers": [
+                    "Scarce",
+                    "Plentiful",
+                    "Fragile"
+                ],
+                "correct": "Plentiful"
+            },
+            {
+                "id": "EN-P001",
+                "title": "ENGLISH GRAMMAR PRACTICE",
+                "subject": "english",
+                "lesson_type": "practical",
+                "question": "Complete the sentence: 'If I ___ enough time, I would learn another language.'",
+                "answers": [
+                    "have",
+                    "had",
+                    "having"
+                ],
+                "correct": "had"
+            },
+            {
+                "id": "EN-P002",
+                "title": "ENGLISH READING PRACTICE",
+                "subject": "english",
+                "lesson_type": "practical",
+                "question": "Read: 'Despite the heavy rain, the students continued their journey.' What does 'despite' express?",
+                "answers": [
+                    "A contrast",
+                    "A cause",
+                    "A conclusion"
+                ],
+                "correct": "A contrast"
             }
         ]
+
+        self.subject_progress = load_subject_progress()
+        self.sync_subject_progress()
 
 
         root = BoxLayout(
@@ -742,6 +1190,10 @@ class StudentProtocol(App):
 
         root.add_widget(profile_button)
 
+        subject_button = ProtocolButton(text="Subject Center")
+        subject_button.bind(on_press=self.open_subject_center)
+        root.add_widget(subject_button)
+
         rank_button = ProtocolButton(
             text="Academic Ranks"
         )
@@ -800,7 +1252,47 @@ class StudentProtocol(App):
 
         self.screen_manager.add_widget(self.rank_archive_screen)
 
+        self.subject_selection_screen = SubjectSelectionScreen(self, name="subjects")
+        self.screen_manager.add_widget(self.subject_selection_screen)
+
+        self.subject_page_screen = SubjectPageScreen(self, name="subject_page")
+        self.screen_manager.add_widget(self.subject_page_screen)
+
+        self.subject_lesson_list_screen = SubjectLessonListScreen(self, name="subject_lessons")
+        self.screen_manager.add_widget(self.subject_lesson_list_screen)
+
+        self.subject_lesson_screen = SubjectLessonScreen(self, name="subject_lesson")
+        self.screen_manager.add_widget(self.subject_lesson_screen)
+
         return self.screen_manager
+
+    def load_subject_lessons(self, subject, lesson_type):
+        file_path = (Path(__file__).resolve().parent / "data" / f"{subject}_lessons.json")
+
+        if not file_path.exists():
+            return []
+        try:
+            with open(file_path, "r", encoding="utf-8") as file:
+                data = json.load(file)
+        except (json.JSONDecodeError, OSError):
+            return []
+
+        lesson_types = data.get("lesson_types", {})
+
+        if not isinstance(lesson_types, dict):
+            return []
+        
+        lessons = lesson_types.get(lesson_type, [])
+
+        if not isinstance(lessons, list):
+            return []
+
+        return [
+            lesson for lesson in lessons
+            if isinstance(lesson, dict) and all(
+                key in lesson for key in ("id", "title", "question", "answers", "correct")
+            )
+        ]
 
     def refresh_dashboard_display(self):
         total_lessons = len(self.mission)
@@ -850,6 +1342,25 @@ class StudentProtocol(App):
             f"{self.mission_index} / {len(self.mission)}"
         )
 
+        english = self.get_subject_statistics("english")
+        python = self.get_subject_statistics("python")
+
+        profile.english_stats.text = (
+            f"ENGLISH | LEVEL {english['level']:02d} | "
+            f"EXP {english['exp']} / 100 | "
+            f"LESSONS {english['completed_count']}"
+        )
+
+        profile.english_exp_bar.value = english["exp"]
+
+        profile.python_stats.text = (
+            f"PYTHON | LEVEL {python['level']:02d} | "
+            f"EXP {python['exp']} / 100 | "
+            f"LESSONS {python['completed_count']}"
+        )
+
+        profile.python_exp_bar.value = python["exp"]
+
         profile.update_achievements()
         profile.update_mission_archive()
 
@@ -881,35 +1392,42 @@ class StudentProtocol(App):
         
         content  = BoxLayout(
         orientation="vertical",
-        padding=dp(16),
-        spacing=dp(12),
+        padding=dp(18),
+        spacing=dp(14),
     )
 
-        content.add_widget(Label(
+        #QUESTION YALL
+
+        question_label = (Label(
         text=mission["question"],
         color=PARCHMENT,
         font_size="17sp",
-        size_hint_y=True,
-        height=dp(110),
+        bold=True,
+        size_hint_y=None,
+        height=dp(130),
         halign="center",
         valign="middle",
     ))
 
+        question_label.bind(
+            size=lambda instance, value:
+            setattr(instance, "text_size",value)
+        )
+
+        content.add_widget(question_label)
+
         popup = Popup(
-        title=mission["title"] + (" | REPLAY" if is_replay else ""),
-        content=content,
-        size_hint=(0.88,  0.60),
-        separator_color=GOLD,
-        background_color=PANEL,
-    )
+            title=mission["title"] + (
+                "  |  REPLAY" if is_replay else ""
+            ),
+            content=content,
+            size_hint=(0.88, 0.62),
+            separator_color=GOLD,
+            background_color=PANEL,
+            auto_dismiss=False
+        )
 
         for answer in mission["answers"]:
-
-            question_label = content.children[-1]
-            question_label.bind(
-                size=lambda instance, value:
-                setattr(instance, "text_size", value)
-            )
 
             button =  ProtocolButton(text=answer)
             
@@ -921,13 +1439,11 @@ class StudentProtocol(App):
                     p,
                     r 
                     )
-        )
-            # IMPORTANT: KEEP THIS INSIDE THE FOR LOOP!
+            )
+
             content.add_widget(button)
-
+       
         popup.open()
-
-    # CHECK ANSWER
 
     def check_answer(self, answer, correct_answer, popup, is_replay=False):
         
@@ -941,9 +1457,19 @@ class StudentProtocol(App):
                 self.status_label.text = "LESSON REVIEW COMPLETED. NO EXP GAINED"
             else:
                old_rank = self.get_academic_rank()
+
+               current_lesson = self.mission[self.mission_index]
+               lesson_id = current_lesson.get("id")
+               subject = current_lesson.get("subject")
                old_level, new_level = award_exp(self, 20)
 
-               # New thing i added. Advanced lesson hehehe
+               if subject and lesson_id:
+                   complete_subject_lesson(
+                       self.subject_progress,
+                       subject,
+                       lesson_id
+                   )
+
                self.mission_index += 1
                self.save_progress()
 
@@ -970,7 +1496,7 @@ class StudentProtocol(App):
                    self.mission_label.text = "All Lessons Completed!"
                    self.mission_button.text = "Lessons Completed!"
                    self.mission_button.disabled = True
-                   self.status_label.text = "Academic Status: Completed"
+                   self.status_label.text = "Academic Record: All Lessons Completed"
                    
         else:
             if is_replay:
@@ -983,6 +1509,10 @@ class StudentProtocol(App):
         #Update Dashboard - renew again 
         self.refresh_dashboard_display()
         self.refresh_profile_display()
+
+        self.status_label.text = (
+            "Academic Record: All Lessons Completed"
+        )
     
         newly_unlocked = (
             self.get_unlocked_achivements()
@@ -1016,10 +1546,10 @@ class StudentProtocol(App):
             font_size="16sp"
         )
 
-        message = Label(
-            text="Your academic standing has advanced. Keep it up.",
-            color=MUTED,
-            font_size="13sp"
+        message = (
+            "ACADEMIC RECORD UPDATE\n\n"
+            "Your academic experience has increased.\n"
+            "A new level has been achieved."
         )
 
         close_button = ProtocolButton(
@@ -1078,6 +1608,13 @@ class StudentProtocol(App):
             font_size="12sp"
         ))
 
+        message = (
+            f"ACADEMIC PROMOTION CONFIRMED\n\n"
+            f"Your new academic rank is:\n"
+            f"{new_rank}\n\n"
+            "Your academic record has been updated."
+        )
+
         close_button = ProtocolButton(
             text="CONTINUE"
         )
@@ -1119,9 +1656,11 @@ class StudentProtocol(App):
             "THE NEW STUDENT": "Reach Level 2."
         }
 
-        message = "\n\n". join(
-            f"{name}\n{description[name]}"
-            for name in new_achivements
+        message = (
+            "New academic achievement unlocked\n\n"
+            + "\n\n".join(
+                f"★ {name}" for name in new_achivements
+            )
         )
 
         popup = Popup(
@@ -1148,19 +1687,26 @@ class StudentProtocol(App):
         content = BoxLayout(
             orientation="vertical",
             padding=dp(18),
-            spacing=dp(12)
+            spacing=dp(14)
         )
 
-        content.add_widget(Label(
+        message_label = Label(
             text=message,
             color=PARCHMENT,
-            font_size="14sp",
+            font_size="15sp",
             halign="center",
             valign="middle"
-        ))
+        )
+
+        message_label.bind(
+            size=lambda instance, value:
+            setattr(instance, "text_size", value)
+        )
+
+        content.add_widget(message_label)
 
         close_button = ProtocolButton(
-            text="ACKNOWLEDGE"
+            text="Acknowlegde"
         )
 
         content.add_widget(close_button)
@@ -1169,20 +1715,22 @@ class StudentProtocol(App):
             title=title,
             content=content,
             size_hint=(0.85, 0.42),
-            background_color=BG,
-            separator_color=GOLD
+            background_color=PANEL,
+            separator_color=GOLD,
+            auto_dismiss =False
         )
 
-        close_button.bind(on_press=popup.dismiss)
+        close_button.bind(on_press=lambda instance: popup.dismiss())
+        
         popup.open()
 
-  def sync_subject_progress(self):
+    def sync_subject_progress(self):
         for lesson in self.mission[:self.mission_index]:
 
             subject = lesson.get("subject")
             lesson_id = lesson.get("id")
 
-            if subject and lesosn_id:
+            if subject and lesson_id:
                 complete_subject_lesson(
                     self.subject_progress,
                     subject,
@@ -1190,8 +1738,82 @@ class StudentProtocol(App):
                 )
 
             save_subject_progress(self.subject_progress)
-            self.sync_subject_progress()
 
+    def get_subject_statistics(self, subject):
+        return get_subject_statistics(
+            self.subject_progress,
+            subject
+        )
+
+    def get_all_subject_statistics(self):
+        return {
+            "english": self.get_subject_statistics("english"),
+            "python": self.get_subject_statistics("python")
+        }
+
+    def open_subject_center(self, instance):
+        self.screen_manager.current = "subjects"
+    
+    def open_subject(self, subject):
+        if subject not in ("english", "python"):
+            return
+        
+        self.active_subject = subject
+        self.subject_page_screen.set_subject(subject)
+        self.screen_manager.current = "subject_page"
+
+    def open_subject_lessons(self, lesson_type):
+        if lesson_type not in ("lecture", "practical"):
+            return
+
+        if not hasattr(self, "active_subject"):
+            return
+        
+        self.active_lesson_type = lesson_type
+        self.subject_lesson_list_screen.set_listing(self.active_subject, lesson_type)
+        self.screen_manager.current = "subject_lessons"
+
+    def open_subject_lesson(self, lesson):
+        self.active_subject_lesson = lesson
+        self.subject_lesson_screen.set_lesson(lesson)
+        self.screen_manager.current = "subject_lesson"
+
+    def back_to_subject_lessons(self):
+        self.open_subject_lessons(self.active_lesson_type)
+
+    def check_subject_lesson_answer(self, answer):
+        lesson = self.active_subject_lesson
+        subject = self.active_subject
+
+        if answer != lesson["correct"]:
+            self.subject_lesson_screen.status_label.text = (
+                "Incorrect."
+            )
+            return
+
+        already_completed = is_lesson_completed(
+            self.subject_progress, subject, lesson["id"]
+            )
+
+        if already_completed:
+            self.subject_lesson_screen.status_label.text = ("Review completed.")
+            return
+
+        complete_subject_lesson(
+            self.subject_progress, subject, lesson["id"]
+        )
+
+        old_level, new_level = award_exp(self, 20)
+        self.save_progress()
+
+        self.subject_lesson_screen.status_label.text = ("Lesson completed!\n" "+20 Subject EXP\n" "+20 Academic EXP")
+        self.subject_page_screen.set_subject(subject)
+
+        self.refresh_dashboard_display()
+        self.refresh_profile_display()
+
+        if new_level > old_level:
+            self.show_level_up_popup()
 
 if __name__ == "__main__":
     StudentProtocol().run()
