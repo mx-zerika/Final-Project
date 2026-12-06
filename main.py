@@ -1,3 +1,14 @@
+from systems.UI_system import (
+    ProtocolLabel,
+    ProtocolPanel,
+    ProtocolCard,
+    SectionHeader,
+    EmptyState,
+    LoadingState,
+    style_button,
+    create_popup,
+    show_notification
+)
 import json
 from pathlib import Path
 from kivy.uix.scrollview import ScrollView
@@ -15,6 +26,7 @@ from kivy.graphics import Color, RoundedRectangle
 from config import BG, PANEL, GOLD, PARCHMENT, MUTED
 from systems.save_system import load_progress, save_progress
 from systems.exp_system import award_exp
+from systems.navigation_system import NavigationController
 from systems.subject_system import (
     load_subject_progress,
     save_subject_progress,
@@ -28,6 +40,52 @@ from systems.rank_system import (
     get_rank_status,
     RANKS
 )
+from systems.game_system import (
+    load_game,
+    save_game,
+    record_lesson_completion,
+    get_coin_balance,
+    get_streak_data,
+    get_daily_quests,
+    get_unlocked_badges
+)
+from systems.game_system import get_all_badges
+from screens.dashboard_screen import DashboardOverview
+from systems.lesson_system import (
+    load_lessons,
+    validate_lesson,
+    check_lesson_answer,
+    get_lesson_by_id,
+    get_lessons_by_type
+)
+
+from screens.lesson_components import (
+    LessonQuestionPanel,
+    LessonSummaryPanel,
+    LessonReviewPanel
+)
+from systems.learning_progression import (
+    record_attempt,
+    get_lesson_accuracy,
+    get_topic_progress,
+    get_lessons_to_review,
+    get_learning_improvement,
+    add_to_review_queue,
+    remove_from_review_queue,
+    schedule_review,
+    recommend_next_lessons,
+    check_learning_milestones,
+    get_learning_insights
+)
+from screens.quest_helpers import get_quest_board_data
+from systems.profile_system import (get_profile_data,
+                                    update_profile_data,
+                                    get_profile_statistics,
+                                    get_all_achievements,
+                                    record_academic_event,
+                                    get_recent_activity,
+                                    get_profile_overview)
+
 
 class ProtocolButton(Button):
     def __init__(self, **kwargs):
@@ -452,6 +510,15 @@ class ProfileScreen(Screen):
     def go_to_dashboard(self, instance):
      self.manager.current = "dashboard"
 
+    def refresh_profile(self):
+        app = App.get_running_app()
+
+        profile_data = get_profile_overview(app)
+        profile = profile_data["profile"]
+        statistics = profile_data["statistics"]
+        achievements = profile_data["achievements"]
+        recent_activity = profile_data["recent_activity"]
+
 class SubjectSelectionScreen(Screen):
     def __init__(self, app, **kwargs):
         super().__init__(**kwargs)
@@ -534,6 +601,35 @@ class SubjectPageScreen(Screen):
         height=dp(35)
        )
 
+       self.subject_progress_bar = ProgressBar(
+        max=100,
+        value=0,
+        size_hint_y=None,
+        height=dp(12)
+       )
+
+       layout.add_widget(self.subject_progress_bar)
+
+       self.completion_label = Label(
+        text="Course Completion: 0%",
+        color=MUTED,
+        font_size="12sp",
+        size_hint_y=None,
+        height=dp(30)
+       )
+
+       layout.add_widget(self.completion_label)
+
+       self.category_stats = Label(
+        text="Lectures: 0 | Practicals: 0",
+        color=PARCHMENT,
+        font_size="12sp",
+        size_hint_y=None,
+        height=dp(30)
+       )
+
+       layout.add_widget(self.category_stats)
+       
        self.subject_description = Label(
         text="",
         color=MUTED,
@@ -577,14 +673,25 @@ class SubjectPageScreen(Screen):
         self.subject = subject
 
         stats = get_subject_statistics(self.app.subject_progress, subject)
-        subject_name = subject.capitalize()
-        self.subject_title.text = subject_name
+
+        counts = self.app.get_subject_lesson_counts(subject)
+        
+        self.subject_title.text = subject.capitalize()
 
         self.subject_stats.text = (
             f"LEVEL {stats['level']:02d} | "
             f"EXP {stats['exp']} / {stats['exp_required']} | "
             f"Completed: {stats['completed_count']}"
         )
+
+        total = counts["total"]
+        completed = stats["completed_count"]
+
+        percentage = (min(100, completed / total * 100) if total > 0 else 0)
+
+        self.subject_progress_bar.value = percentage 
+        self.completion_label.text = (f"Course Completion: {percentage:.0f}%")
+        self.category_stats.text = (f"Lectures: {counts['lecture']} | " f"Practicals: {counts['practical']}")
 
         if subject == "english":
             self.subject_description.text = ("Develop your grammar, vocabulary, "
@@ -662,13 +769,11 @@ class SubjectLessonListScreen(Screen):
                 self.app.subject_progress, subject, lesson["id"])
 
             status = "Review" if completed else "Start"
-            button = ProtocolButton(
-                text=f"{lesson['title']} | {status}",
-                size_hint_y=None,
-                height=dp(55)
-            )
+
+            button = ProtocolButton(text="Review Lesson" if completed else "Starts Lesson")
+            
             button.bind(on_press=lambda instance, data=lesson:
-                        self.app.open_subject_lesson(data))
+            self.app.open_subject_lesson(data))
 
             self.lesson_list.add_widget(button)
 
@@ -736,6 +841,12 @@ class SubjectLessonScreen(Screen):
 
         layout.add_widget(self.status_label)
         layout.add_widget(Widget())
+
+        question_panel = LessonQuestionPanel(self.lesson, lambda answer, correct:
+                                             app.submit_lesson_answer(
+                                                 answer, correct, "subject"
+                                             ))
+        layout.add_widget(question_panel)
 
         back_button = ProtocolButton(
             text="BACK TO LESSONS"
@@ -918,6 +1029,143 @@ class RankArchiveScreen(Screen):
     def go_to_dashboard(self, instance):
         self.manager.current = "dashboard"
 
+class QuestBoardScreen(Screen):
+    def on_pre_enter(self, *args):
+        self.refresh_board()
+    
+    def refresh_board(self):
+        self.clear_widgets()
+        app = App.get_running_app()
+
+        data = get_quest_board_data(app.game)
+        quests = data["quests"]
+        statistics = data["statistics"]
+
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(16),
+            spacing=dp(10)
+        )
+
+        title = Label(
+            text="Quest Board",
+            font_size="24sp",
+            color=GOLD,
+            size_hint_y=None,
+            height=dp(45)
+        )
+        layout.add_widget(title)
+
+        streak = get_streak_data(app.game)
+
+        layout.add_widget(Label(
+            text=f"COINS: {get_coin_balance(app.game)}",
+            color=PARCHMENT,
+            size_hint_y=None,
+            height=dp(30)
+        ))
+
+        layout.add_widget(Label(
+            text=f"Current Streak: {streak['current']} Days",
+            color=GOLD,
+            size_hint_y=None,
+            height=dp(30)
+        ))
+
+        layout.add_widget(Label(
+            text=f"Best Streak: {streak['best']} Days",
+            color=MUTED,
+            size_hint_y=None,
+            height=dp(25)
+        ))
+
+        layout.add_widget(Label(
+            text="Daily Quests!",
+            color=GOLD,
+            size_hint_y=None,
+            height=dp(35)
+        ))
+
+        scroll = ScrollView()
+
+        quest_list = BoxLayout(
+            orientation="vertical",
+            spacing=dp(8),
+            size_hint_y=None
+        )
+        quest_list.bind(minimum_height=quest_list.setter("height"))
+
+        for quest in get_daily_quests(app.game):
+            status = ("Completed" if quest["claimed"]
+                                  else "In Progress")
+
+            card = BoxLayout(
+                orientation="vertical",
+                padding=dp(10),
+                spacing=dp(4),
+                size_hint_y=None,
+                height=dp(105)
+            )
+
+            card.add_widget(Label(
+                text=quest["title"],
+                color=GOLD,
+                size_hint_y=None,
+                height=dp(25)
+            ))
+
+            card.add_widget(Label(
+                text=quest["description"],
+                color=PARCHMENT,
+                size_hint_y=None,
+                height=dp(25)
+            ))
+
+            card.add_widget(Label(
+                text=(
+                    f"{quest['progress']}/{quest['target']} "
+                    f"| {quest['reward']} COINS "
+                    f"| {status}"
+                ),
+                color=MUTED,
+                size_hint_y=None,
+                height=dp(25)
+            ))
+
+            quest_list.add_widget(card)
+
+        scroll.add_widget(quest_list)
+        layout.add_widget(scroll)
+
+        layout.add_widget(Label(
+            text="UNLOCKED BADGES",
+            color=GOLD,
+            size_hint_y=None,
+            height=dp(35)
+        ))
+
+        for badge in get_unlocked_badges(app.game):
+            layout.add_widget(Label(
+                text=f"{badge['title']} - {badge['description']}",
+                color=PARCHMENT,
+                size_hint_y=None,
+                height=dp(28)
+            ))
+        
+        back_button = ProtocolButton(
+            text="Return To Dashboard",
+            size_hint_y=None,
+            height=dp(48)
+        )
+
+        back_button.bind(on_release=lambda *_: setattr(
+                self.manager, "current", "dashboard"
+            )
+        )
+
+        layout.add_widget(back_button)
+        self.add_widget(layout)
+
 class StudentProtocol(App):
     def load_progress(self):
         load_progress(self)
@@ -925,10 +1173,22 @@ class StudentProtocol(App):
     def save_progress(self):
         save_progress(self)
 
+    def go_back(self):
+        self.navigation.back()
+
+    def submit_lesson_answer(self, answer, is_correct, source="subject"):
+        if source == "subject":
+            self.check_subject_lesson_answer(answer)
+        elif source == "mission":
+            self.check_answer(answer)
+        else: raise ValueError(f"Unknown lesson source: {source}")
+
     def build(self):
         Window.clearcolor = BG
         Window.size = (430, 760)
         self.screen_manager = ScreenManager ()
+        app = App.get_running_app()
+        app.go_back()
 
         self.exp = 0
         self.level  = 1
@@ -1054,7 +1314,16 @@ class StudentProtocol(App):
 
         self.subject_progress = load_subject_progress()
         self.sync_subject_progress()
+        self.game = load_game()
+        from systems.game_system import (
+            update_login_streak,
+            generate_daily_quests
+        )
 
+        update_login_streak(self.game)
+        generate_daily_quests(self.game)
+
+        self.save_progress()
 
         root = BoxLayout(
             orientation="vertical",
@@ -1204,6 +1473,15 @@ class StudentProtocol(App):
 
         root.add_widget(rank_button)
 
+        quest_button = ProtocolButton(
+            text="Quest Board",
+            size_hint_y=None,
+            height=dp(48)
+        )
+        quest_button.bind(on_release=lambda *_: self.open_quest_board())
+        
+        root.add_widget(quest_button)
+
         root.add_widget(Widget())
 
         self.status_label = Label(
@@ -1231,12 +1509,18 @@ class StudentProtocol(App):
             self.mission_button.disabled = True
             self.status_label.text = "ACADEMIC STATUS: COMPLETED!"
 
+        if hasattr(self, "dashboard_overview"):
+            self.dashboard_overview.refresh_dashboard()
+
         # Dashboard Screen
 
         dashboard_screen = Screen(name="dashboard")
         dashboard_screen.add_widget(root)
 
         self.screen_manager.add_widget(dashboard_screen)
+
+        self.dashboard_overview = DashboardOverview(self)
+        dashboard_screen.add_widget(self.dashboard_overview)
 
         #Profile Screen
         self.profile_screen = ProfileScreen(
@@ -1264,17 +1548,34 @@ class StudentProtocol(App):
         self.subject_lesson_screen = SubjectLessonScreen(self, name="subject_lesson")
         self.screen_manager.add_widget(self.subject_lesson_screen)
 
+        self.navigation = NavigationController(
+            self, self.screen_manager
+        )
+
+        self.screen_manager.add_widget(QuestBoardScreen(name="quests"))
+        
         return self.screen_manager
 
     def load_subject_lessons(self, subject, lesson_type):
+        if subject not in ("english", "python"):
+            return []
+        if lesson_type not in ("lecture", "practical"):
+            return []
+        
+        
         file_path = (Path(__file__).resolve().parent / "data" / f"{subject}_lessons.json")
 
         if not file_path.exists():
             return []
+        
         try:
             with open(file_path, "r", encoding="utf-8") as file:
                 data = json.load(file)
+                
         except (json.JSONDecodeError, OSError):
+            return []
+
+        if not isinstance(data, dict):
             return []
 
         lesson_types = data.get("lesson_types", {})
@@ -1282,17 +1583,31 @@ class StudentProtocol(App):
         if not isinstance(lesson_types, dict):
             return []
         
-        lessons = lesson_types.get(lesson_type, [])
+        lessons = load_lessons(subject)
 
         if not isinstance(lessons, list):
             return []
+        
+        valid_lessons = []
 
-        return [
-            lesson for lesson in lessons
-            if isinstance(lesson, dict) and all(
-                key in lesson for key in ("id", "title", "question", "answers", "correct")
-            )
-        ]
+        for lesson in lessons:
+            if not isinstance(lesson, dict):
+                continue
+
+            required = ("id", "title", "question", "answers", "correct")
+
+            if not all(key in lesson for key in required):
+                continue
+            if not isinstance(lesson["answers"], list):
+                continue
+            if not lesson["answers"]:
+                continue
+            if lesson["correct"] not in lesson["answers"]:
+                continue
+            
+            valid_lessons.append(lesson)
+
+        return sorted(valid_lessons, key=lambda lesson: lesson.get("order", 999))
 
     def refresh_dashboard_display(self):
         total_lessons = len(self.mission)
@@ -1322,6 +1637,15 @@ class StudentProtocol(App):
 
         self.mission_progress_bar.max = total_lessons
         self.mission_progress_bar.value = completed_lessons 
+
+    def refresh_game_display(self):
+        self.game = load_game()
+
+        if self.screen_manager.has_screen("quests"):
+            quest_screen = self.screen_manager.get_screen("quests")
+
+            if self.screen_manager.current == "quests":
+                quest_screen.refresh_board()
 
     def refresh_profile_display(self):
         profile = self.profile_screen
@@ -1367,12 +1691,12 @@ class StudentProtocol(App):
     def open_profile(self, instance):
        self.refresh_profile_display()
        self.profile_screen.profile_scroll.scroll_y = 1
-       self.screen_manager.current = "profile"
+       self.navigation.go("profile")
 
     def open_rank_archive(self, instance):
 
         self.rank_archive_screen.update_ranks()
-        self.screen_manager.current = "rank_archive"
+        self.navigation.go("rank_archive")
 
     def start_mission(self, instance, replay_index=None):
 
@@ -1460,7 +1784,7 @@ class StudentProtocol(App):
 
                current_lesson = self.mission[self.mission_index]
                lesson_id = current_lesson.get("id")
-               subject = current_lesson.get("subject")
+               subject = current_lesson.get("lesson_type", "lecture")
                old_level, new_level = award_exp(self, 20)
 
                if subject and lesson_id:
@@ -1470,6 +1794,8 @@ class StudentProtocol(App):
                        lesson_id
                    )
 
+               record_lesson_completion(self.game, lesson_id, lesson_type)
+                   
                self.mission_index += 1
                self.save_progress()
 
@@ -1510,9 +1836,10 @@ class StudentProtocol(App):
         self.refresh_dashboard_display()
         self.refresh_profile_display()
 
-        self.status_label.text = (
-            "Academic Record: All Lessons Completed"
-        )
+        if self.mission_index >= len(self.mission):
+            self.status_label.text = (
+                "Academic Record: All Lessons Completed"
+            )
     
         newly_unlocked = (
             self.get_unlocked_achivements()
@@ -1558,7 +1885,15 @@ class StudentProtocol(App):
 
         content.add_widget(title)
         content.add_widget(level_text)
-        content.add_widget(message)
+
+        content.add_widget(Label(
+            text=message,
+            color=MUTED,
+            font_size="12sp",
+            halign="center",
+            valign="middle"
+            ))
+
         content.add_widget(close_button)
 
         popup = Popup(
@@ -1737,7 +2072,7 @@ class StudentProtocol(App):
                     lesson_id
                 )
 
-            save_subject_progress(self.subject_progress)
+        save_subject_progress(self.subject_progress)
 
     def get_subject_statistics(self, subject):
         return get_subject_statistics(
@@ -1752,7 +2087,10 @@ class StudentProtocol(App):
         }
 
     def open_subject_center(self, instance):
-        self.screen_manager.current = "subjects"
+        self.navigation.go("subjects")
+
+    def go_back(self):
+        self.navigation.back()
     
     def open_subject(self, subject):
         if subject not in ("english", "python"):
@@ -1760,7 +2098,10 @@ class StudentProtocol(App):
         
         self.active_subject = subject
         self.subject_page_screen.set_subject(subject)
-        self.screen_manager.current = "subject_page"
+        self.navigation.go("subject_page")
+
+    def go_back(self):
+        self.navigation.back()
 
     def open_subject_lessons(self, lesson_type):
         if lesson_type not in ("lecture", "practical"):
@@ -1771,12 +2112,12 @@ class StudentProtocol(App):
         
         self.active_lesson_type = lesson_type
         self.subject_lesson_list_screen.set_listing(self.active_subject, lesson_type)
-        self.screen_manager.current = "subject_lessons"
+        self.navigation.go("subject_lessons")
 
     def open_subject_lesson(self, lesson):
         self.active_subject_lesson = lesson
         self.subject_lesson_screen.set_lesson(lesson)
-        self.screen_manager.current = "subject_lesson"
+        self.navigation.go("subject_lesson")
 
     def back_to_subject_lessons(self):
         self.open_subject_lessons(self.active_lesson_type)
@@ -1785,35 +2126,85 @@ class StudentProtocol(App):
         lesson = self.active_subject_lesson
         subject = self.active_subject
 
+        if not isinstance(lesson, dict):
+            return
+        if answer not in lesson.get("answers", []):
+            return
+
         if answer != lesson["correct"]:
             self.subject_lesson_screen.status_label.text = (
                 "Incorrect."
             )
             return
+        
+        lesson_id = lesson.get("id")
+
+        if not lesson_id:
+            self.subject_lesson_screen.status_label.text = "ERROR: Invalid lesson data."
+            return
 
         already_completed = is_lesson_completed(
             self.subject_progress, subject, lesson["id"]
-            )
+        )
 
         if already_completed:
             self.subject_lesson_screen.status_label.text = ("Review completed.")
             return
 
         complete_subject_lesson(
-            self.subject_progress, subject, lesson["id"]
+            self.subject_progress, subject, lesson_id
         )
 
         old_level, new_level = award_exp(self, 20)
         self.save_progress()
 
-        self.subject_lesson_screen.status_label.text = ("Lesson completed!\n" "+20 Subject EXP\n" "+20 Academic EXP")
+        lesson_type = self.active_lesson_type or "lecture"
+
+        record_lesson_completion(self.game, lesson_id, lesson_type)
+
+        self.refresh_game_display()
+
+        self.subject_lesson_screen.status_label.text = ("Lesson completed!\n" "+20 Subject EXP\n" "+20 Academic EXP\n" "+5 COINS")
         self.subject_page_screen.set_subject(subject)
+
+        self.subject_lesson_list_screen.set_listing(subject, self.active_lesson_type)
 
         self.refresh_dashboard_display()
         self.refresh_profile_display()
 
         if new_level > old_level:
             self.show_level_up_popup()
+
+    def get_subject_lesson_counts(self, subject):
+        lecture = self.load_subject_lessons(subject, "lecture")
+        practical = self.load_subject_lessons(subject, "practical")
+
+        return {
+            "lecture": len(lecture),
+            "practical": len(practical),
+            "total": len(lecture) + len(practical)
+        }
+
+    def get_completed_subject_count(self, subject):
+        stats = self.get_subject_statistics(subject)
+        return stats["completed_count"]
+
+    def refresh_game(self):
+        self.game = load_game()
+        save_game(self.game)
+
+    def get_coin_text(self):
+        return f"COINS: {get_coin_balance(self.game)}"
+
+    def get_streak_text(self):
+        streak = get_streak_data(self.game)
+        return f"Learning Streak: {streak['current']} Days"
+
+    def open_quest_board(self):
+        self.navigation.go("quests")
+
+    def go_back(self):
+        self.navigation.back()
 
 if __name__ == "__main__":
     StudentProtocol().run()
